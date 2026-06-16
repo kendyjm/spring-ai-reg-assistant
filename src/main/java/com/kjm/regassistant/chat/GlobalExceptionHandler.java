@@ -12,6 +12,8 @@ import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
 import org.springframework.web.client.ResourceAccessException;
 
+import redis.clients.jedis.exceptions.JedisException;
+
 /**
  * Gestion centralisée des erreurs, avec un corps de réponse uniforme {@link ErrorResponse}.
  * Les messages renvoyés au client sont volontairement génériques (pas de fuite d'URL/host interne) ;
@@ -30,7 +32,7 @@ public class GlobalExceptionHandler {
     @ResponseStatus(HttpStatus.BAD_REQUEST)
     public ErrorResponse handleBadRequest(Exception ex) {
         log.debug("Requête invalide : {}", ex.getMessage());
-        return new ErrorResponse("Requête invalide : le champ 'message' est obligatoire, non vide et de taille raisonnable.");
+        return new ErrorResponse("Requête invalide : le champ requis est obligatoire, non vide et de taille raisonnable.");
     }
 
     /** Ollama injoignable (connexion refusée / DNS / hôte éteint) -> 503. */
@@ -39,6 +41,14 @@ public class GlobalExceptionHandler {
     public ErrorResponse handleLlmUnreachable(ResourceAccessException ex) {
         log.warn("LLM (Ollama) injoignable", ex);
         return new ErrorResponse("Service LLM momentanément indisponible.");
+    }
+
+    /** Base vectorielle (Redis) injoignable -> 503. */
+    @ExceptionHandler(JedisException.class)
+    @ResponseStatus(HttpStatus.SERVICE_UNAVAILABLE)
+    public ErrorResponse handleVectorStoreUnavailable(JedisException ex) {
+        log.warn("Base vectorielle (Redis) injoignable", ex);
+        return new ErrorResponse("Base de connaissances momentanément indisponible.");
     }
 
     /** Ollama joignable mais renvoie une 5xx (modèle en chargement, OOM...) -> 503. */

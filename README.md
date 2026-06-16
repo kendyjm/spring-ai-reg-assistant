@@ -41,6 +41,33 @@ Réponse : `{"reply":"..."}`.
 mvn test
 ```
 
-## Architecture (G1)
+## RAG — questions sur de la doc réglementaire (G2a)
 
-`ChatController` → `ChatService` (accès LLM **isolé**, prêt pour le swap Ollama ↔ Azure OpenAI en G2) → Spring AI `ChatClient` → Ollama.
+Endpoint **`POST /ask`** : répond à une question en s'appuyant sur un corpus réglementaire (bundlé : `src/main/resources/corpus/`, démarre avec une synthèse **DORA**), via **RAG** sur **Redis** comme base vectorielle.
+
+### Prérequis supplémentaires
+- **Redis Stack** (base vectorielle) : `docker run -d -p 6379:6379 redis/redis-stack`
+- **Modèle d'embeddings** Ollama : `ollama pull nomic-embed-text`
+
+Au démarrage, le corpus est **ingéré automatiquement** s'il ne l'est pas déjà (idempotent). Pour désactiver : `RAG_INGEST=false`.
+
+### Essayer le RAG
+```bash
+curl -X POST http://localhost:8080/ask \
+  -H 'Content-Type: application/json' \
+  -d '{"question":"Quel est l'objectif de DORA et depuis quand s'applique-t-il ?"}'
+```
+Réponse : `{"answer":"...", "sources":[{"source":"dora.md","snippet":"..."}]}`.
+
+### Config RAG
+| Variable d'env | Défaut | Rôle |
+|---|---|---|
+| `OLLAMA_EMBED_MODEL` | `nomic-embed-text` | Modèle d'embeddings |
+| `REDIS_*` | `localhost:6379` | Connexion Redis (vector store) |
+| `RAG_INGEST` | `true` | Ingestion du corpus au démarrage |
+
+## Architecture
+
+- **Chat (G1)** : `ChatController` → `ChatService` → Spring AI `ChatClient` → Ollama.
+- **RAG (G2a)** : `RagController` → `RagService` (recherche de similarité dans `VectorStore` Redis + réponse ancrée + sources) ; `IngestionService` + `StartupIngestionRunner` peuplent l'index.
+- Accès LLM/embeddings **provider-agnostique** (interfaces Spring AI) → swap Ollama ↔ Azure OpenAI prévu en G2b.
